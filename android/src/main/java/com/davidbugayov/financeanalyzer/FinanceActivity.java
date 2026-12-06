@@ -10,6 +10,7 @@ import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.Editable;
@@ -47,13 +48,16 @@ import java.util.Locale;
 import java.util.Map;
 
 public final class FinanceActivity extends Activity {
-    static final int INK = 0xff142823;
-    static final int MUTED = 0xff526761;
-    static final int EMERALD = 0xff087452;
-    static final int PALE = 0xffe6f4ee;
-    static final int BACKGROUND = 0xfff3f7f5;
+    static final int INK = 0xff172c26;
+    static final int MUTED = 0xff4e625a;
+    static final int EMERALD = 0xff126b53;
+    static final int PALE = 0xffe3efe8;
+    static final int BACKGROUND = 0xfff5f6f2;
     static final int WHITE = Color.WHITE;
-    static final int RED = 0xffac393e;
+    static final int RED = 0xffa23645;
+    private static final int OUTLINE = 0xffdae3db;
+    private static final int BALANCE_SURFACE = 0xff103d32;
+    private static final int BALANCE_MUTED = 0xffc7e2d6;
     private static final int UNLOCK = 1;
     private static final int EXPORT_FILE = 2;
     private static final int IMPORT_FILE = 3;
@@ -70,6 +74,7 @@ public final class FinanceActivity extends Activity {
     private int tab;
     private int historyFilter;
     private boolean historyAll = true;
+    private String historyQuery = "";
     private YearMonth month = YearMonth.now();
     private String pendingExport;
     private boolean unlocked;
@@ -80,6 +85,7 @@ public final class FinanceActivity extends Activity {
             tab = state.getInt("tab");
             historyFilter = state.getInt("historyFilter");
             historyAll = state.getBoolean("historyAll", true);
+            historyQuery = state.getString("historyQuery", "");
             month = YearMonth.parse(state.getString("month", YearMonth.now().toString()));
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -92,6 +98,7 @@ public final class FinanceActivity extends Activity {
         state.putInt("tab", tab);
         state.putInt("historyFilter", historyFilter);
         state.putBoolean("historyAll", historyAll);
+        state.putString("historyQuery", historyQuery);
         state.putString("month", month.toString());
         super.onSaveInstanceState(state);
     }
@@ -198,16 +205,16 @@ public final class FinanceActivity extends Activity {
             case 4: profile(body); break;
             default: dashboard(body);
         }
+        divider(root, OUTLINE);
         root.addView(navigation());
         showRoot(root);
     }
 
     private View header() {
         LinearLayout header = row();
-        header.setBackgroundColor(WHITE);
-        header.setPadding(dp(16), dp(6), dp(16), dp(6));
+        header.setPadding(dp(16), dp(8), dp(16), dp(6));
         String title = tab == 0 ? "Деньги под Контролем" : TAB_NAMES[tab];
-        TextView heading = text(title, 21, INK, true);
+        TextView heading = text(title, 24, INK, true);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) heading.setAccessibilityHeading(true);
         header.addView(heading, weight());
         if (tab == 0 || tab == 1) header.addView(action("+ Операция", true, () -> forms.transaction(null)));
@@ -218,18 +225,24 @@ public final class FinanceActivity extends Activity {
     private View navigation() {
         LinearLayout bar = row();
         bar.setBackgroundColor(WHITE);
-        bar.setPadding(dp(3), dp(4), dp(3), dp(4));
+        bar.setPadding(dp(4), dp(5), dp(4), dp(5));
         for (int i = 0; i < TAB_NAMES.length; i++) {
             int target = i;
             boolean selected = i == tab;
             LinearLayout button = column();
             button.setGravity(Gravity.CENTER);
-            button.setMinimumHeight(dp(58));
-            button.setBackground(background(selected ? PALE : WHITE, 14));
+            button.setMinimumHeight(dp(56));
+            button.setBackground(ripple(WHITE, 14));
             button.setContentDescription(TAB_NAMES[i]);
             button.setSelected(selected);
             button.setFocusable(true);
-            button.setOnClickListener(v -> { tab = target; render(); });
+            button.setOnClickListener(v -> {
+                if (tab == target) return;
+                tab = target;
+                render();
+            });
+            FrameLayout iconSlot = new FrameLayout(this);
+            if (selected) iconSlot.setBackground(background(PALE, 16));
             ImageView icon = new ImageView(this);
             icon.setImageResource(TAB_ICONS[i]);
             icon.setImageTintList(ColorStateList.valueOf(selected ? EMERALD : MUTED));
@@ -237,7 +250,8 @@ public final class FinanceActivity extends Activity {
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             title.setGravity(Gravity.CENTER);
-            button.addView(icon, new LinearLayout.LayoutParams(dp(23), dp(23)));
+            iconSlot.addView(icon, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+            button.addView(iconSlot, new LinearLayout.LayoutParams(dp(44), dp(30)));
             button.addView(title);
             bar.addView(button, weight());
         }
@@ -247,25 +261,40 @@ public final class FinanceActivity extends Activity {
     private void dashboard(LinearLayout body) {
         double balance = 0;
         for (JSONObject wallet : FinanceData.objects(data.wallets())) balance += wallet.optDouble("balance", 0);
-        LinearLayout summary = card(body, EMERALD);
+        LinearLayout summary = card(body, BALANCE_SURFACE);
+        GradientDrawable balanceBackground = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{BALANCE_SURFACE, 0xff17624d});
+        balanceBackground.setCornerRadius(dp(24));
+        summary.setBackground(balanceBackground);
         boolean hidden = data.balanceHidden();
         LinearLayout top = row();
-        top.addView(text("Общий баланс", 17, WHITE, true), weight());
-        TextView hide = text(hidden ? "Показать" : "Скрыть", 13, WHITE, true);
-        hide.setMinHeight(dp(48));
-        hide.setGravity(Gravity.CENTER);
-        hide.setOnClickListener(v -> change(() -> data.update(state -> state.put("balanceHidden", !hidden))));
+        top.addView(text("Общий баланс", 15, BALANCE_MUTED, true), weight());
+        Button hide = action(hidden ? "Показать" : "Скрыть", false,
+                () -> change(() -> data.update(state -> state.put("balanceHidden", !hidden))));
+        hide.setContentDescription(hidden ? "Показать баланс" : "Скрыть баланс");
+        hide.setBackground(ripple(0xff286e5a, 14));
+        hide.setTextColor(WHITE);
         top.addView(hide);
         summary.addView(top);
-        summary.addView(text(hidden ? "••••••" : amount(balance), 36, WHITE, true));
-        addText(summary, "Сумма по всем кошелькам", 14, WHITE, false, 4);
-        spacer(summary, 12);
+        summary.addView(text(hidden ? "••••••" : amount(balance), 38, WHITE, true));
+        spacer(summary, 16);
+        divider(summary, 0xff498475);
+        YearMonth current = YearMonth.now();
         LinearLayout scores = row();
-        scores.addView(metric("Доходы за месяц", data.total("income", YearMonth.now()), hidden), weight());
-        scores.addView(metric("Расходы за месяц", data.total("expense", YearMonth.now()), hidden), weight());
+        scores.setGravity(Gravity.TOP);
+        scores.addView(metric("Доходы за месяц", data.total("income", current), hidden), weight());
+        scores.addView(metric("Расходы за месяц", data.total("expense", current), hidden), weight());
         summary.addView(scores);
+        LinearLayout recent = card(body, WHITE);
+        LinearLayout recentHeader = row();
+        recentHeader.addView(text("Последние операции", 20, INK, true), weight());
+        recentHeader.addView(action("История", false, () -> { tab = 1; render(); }));
+        recent.addView(recentHeader);
+        List<JSONObject> entries = sortedTransactions();
+        if (entries.isEmpty()) addText(recent, "Добавьте первую операцию", 15, MUTED, false, 8);
+        for (JSONObject item : entries.subList(0, Math.min(4, entries.size()))) transactionRow(recent, item);
         LinearLayout trend = card(body, WHITE);
-        trend.addView(text("Динамика расходов", 20, INK, true));
+        trend.addView(text("Доходы и расходы", 20, INK, true));
         addText(trend, "Последние 6 месяцев", 14, MUTED, false, 3);
         chartHistory(trend, YearMonth.now());
         LinearLayout upcoming = card(body, WHITE);
@@ -273,18 +302,13 @@ public final class FinanceActivity extends Activity {
         long schedules = FinanceData.objects(data.transactions()).stream().filter(entry -> !entry.optString("interval").isEmpty()).count();
         addText(upcoming, schedules > 0 ? "Активных расписаний: " + schedules : "Регулярных операций пока нет", 14, MUTED, false, 5);
         upcoming.addView(action("Управление расписаниями", false, forms::schedules));
-        LinearLayout recent = card(body, WHITE);
-        recent.addView(text("Последние операции", 20, INK, true));
-        List<JSONObject> entries = sortedTransactions();
-        if (entries.isEmpty()) addText(recent, "Добавьте первую операцию", 15, MUTED, false, 10);
-        for (JSONObject item : entries.subList(0, Math.min(4, entries.size()))) transactionRow(recent, item);
     }
 
     private View metric(String label, double value, boolean hidden) {
         LinearLayout tile = column();
-        tile.setPadding(dp(8), dp(4), dp(8), dp(4));
-        tile.addView(text(label, 13, WHITE, false));
-        addText(tile, hidden ? "••••" : amount(value), 18, WHITE, true, 3);
+        tile.setPadding(0, dp(12), dp(8), dp(2));
+        tile.addView(text(label, 13, BALANCE_MUTED, false));
+        addText(tile, hidden ? "••••" : amount(value), 18, WHITE, true, 2);
         return tile;
     }
 
@@ -306,19 +330,26 @@ public final class FinanceActivity extends Activity {
                     render();
                 }).show()));
         filters.addView(header);
-        EditText search = field("Поиск по истории", "", InputType.TYPE_CLASS_TEXT);
+        spacer(filters, 8);
+        EditText search = field("Название или категория", historyQuery, InputType.TYPE_CLASS_TEXT);
         search.setSingleLine(true);
+        search.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable searchBackground = background(BACKGROUND, 14);
+        searchBackground.setStroke(dp(1), OUTLINE);
+        search.setBackground(searchBackground);
         filters.addView(search);
         LinearLayout list = card(body, WHITE);
         list.addView(text("Операции", 20, INK, true));
+        addText(list, "Нажмите на операцию, чтобы изменить её", 13, MUTED, false, 4);
         LinearLayout results = column();
         list.addView(results);
         List<JSONObject> entries = sortedTransactions();
-        showHistoryResults(results, entries, "", 40);
+        showHistoryResults(results, entries, historyQuery.trim().toLowerCase(RU), 40);
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
-                showHistoryResults(results, entries, value.toString().trim().toLowerCase(RU), 40);
+                historyQuery = value.toString();
+                showHistoryResults(results, entries, historyQuery.trim().toLowerCase(RU), 40);
             }
             @Override public void afterTextChanged(Editable value) {}
         });
@@ -348,9 +379,11 @@ public final class FinanceActivity extends Activity {
     }
 
     private void transactionRow(LinearLayout card, JSONObject item) {
+        divider(card, OUTLINE);
         LinearLayout line = row();
-        line.setPadding(0, dp(11), 0, dp(11));
+        line.setPadding(dp(4), dp(11), dp(4), dp(11));
         line.setMinimumHeight(dp(60));
+        line.setBackground(ripple(WHITE, 12));
         line.setOnClickListener(v -> forms.transaction(item));
         line.setFocusable(true);
         String category = item.optString("category");
@@ -366,6 +399,7 @@ public final class FinanceActivity extends Activity {
         line.addView(desc, weight());
         LinearLayout numbers = column();
         numbers.setGravity(Gravity.END);
+        numbers.setPadding(dp(8), 0, 0, 0);
         boolean expense = "expense".equals(type);
         boolean income = "income".equals(type);
         numbers.addView(text((expense ? "−" : income ? "+" : "") + amount(item.optDouble("amount", 0)), 15,
@@ -375,6 +409,10 @@ public final class FinanceActivity extends Activity {
             addText(numbers, format(item.optDouble("originalAmount", 0), original), 12, MUTED, false, 3);
         }
         line.addView(numbers);
+        TextView chevron = text("›", 22, MUTED, false);
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        chevron.setPadding(dp(8), 0, 0, 0);
+        line.addView(chevron);
         card.addView(line);
     }
 
@@ -452,14 +490,23 @@ public final class FinanceActivity extends Activity {
         double[] expenses = new double[6];
         double[] income = new double[6];
         String[] labels = new String[6];
+        boolean hasActivity = false;
         for (int i = 0; i < labels.length; i++) {
             YearMonth month = end.minusMonths(5 - i);
             labels[i] = month.format(SHORT_MONTH);
             expenses[i] = data.total("expense", month);
             income[i] = data.total("income", month);
+            hasActivity |= expenses[i] > 0 || income[i] > 0;
+        }
+        if (!hasActivity) {
+            addText(card, "Здесь появится график после добавления доходов или расходов", 14, MUTED, false, 8);
+            return;
         }
         card.addView(new FinanceChart(this, labels, expenses, income), chartHeight());
-        addText(card, "Зелёный — доходы, красный — расходы", 12, MUTED, false, 4);
+        LinearLayout legend = row();
+        legend.addView(text("● Доходы", 13, EMERALD, true), weight());
+        legend.addView(text("● Расходы", 13, RED, true), weight());
+        card.addView(legend);
     }
 
     private LinearLayout.LayoutParams chartHeight() {
@@ -471,8 +518,10 @@ public final class FinanceActivity extends Activity {
         TextView label = text(month.format(MONTH), 17, INK, true);
         label.setGravity(Gravity.CENTER);
         Button previous = action("‹", false, () -> { month = month.minusMonths(1); render(); });
+        previous.setTextSize(24);
         previous.setContentDescription("Предыдущий месяц");
         Button next = action("›", false, () -> { month = month.plusMonths(1); render(); });
+        next.setTextSize(24);
         next.setContentDescription("Следующий месяц");
         controls.addView(previous, new LinearLayout.LayoutParams(dp(50), dp(48)));
         controls.addView(label, weight());
@@ -481,15 +530,23 @@ public final class FinanceActivity extends Activity {
     }
 
     private void wallets(LinearLayout body) {
+        if (data.wallets().length() == 0) {
+            LinearLayout empty = card(body, WHITE);
+            empty.addView(text("Кошельков пока нет", 20, INK, true));
+            addText(empty, "Добавьте счёт, карту или наличные, чтобы видеть остатки", 14, MUTED, false, 6);
+            return;
+        }
         for (JSONObject item : FinanceData.objects(data.wallets())) {
             LinearLayout wallet = card(body, WHITE);
             LinearLayout head = row();
-            head.addView(text(item.optString("name"), 20, INK, true), weight());
+            LinearLayout name = column();
+            int type = FinanceData.valueIndex(FinanceData.WALLET_KEYS, item.optString("type"), 5);
+            name.addView(text(item.optString("name"), 20, INK, true));
+            addText(name, FinanceData.WALLET_TYPES[type], 14, MUTED, false, 3);
+            head.addView(name, weight());
             head.addView(action("Изменить", false, () -> forms.wallet(item)));
             wallet.addView(head);
-            int type = FinanceData.valueIndex(FinanceData.WALLET_KEYS, item.optString("type"), 5);
-            addText(wallet, FinanceData.WALLET_TYPES[type], 14, MUTED, false, 3);
-            addText(wallet, amount(item.optDouble("balance", 0)), 30, EMERALD, true, 8);
+            addText(wallet, amount(item.optDouble("balance", 0)), 30, EMERALD, true, 14);
             if (item.optDouble("limit", 0) > 0) amountRow(wallet, "Лимит", item.optDouble("limit"), INK);
             if (item.optDouble("goalAmount", 0) > 0) {
                 amountRow(wallet, "Цель", item.optDouble("goalAmount"), INK);
@@ -639,8 +696,10 @@ public final class FinanceActivity extends Activity {
 
     LinearLayout card(LinearLayout body, int color) {
         LinearLayout view = column();
-        view.setPadding(dp(16), dp(14), dp(16), dp(14));
-        view.setBackground(background(color, 18));
+        view.setPadding(dp(16), dp(16), dp(16), dp(16));
+        GradientDrawable surface = background(color, 24);
+        if (color == WHITE) surface.setStroke(dp(1), OUTLINE);
+        view.setBackground(surface);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(12);
         body.addView(view, params);
@@ -649,11 +708,21 @@ public final class FinanceActivity extends Activity {
 
     void spacer(LinearLayout parent, int height) { parent.addView(new View(this), new LinearLayout.LayoutParams(1, dp(height))); }
 
+    private void divider(LinearLayout parent, int color) {
+        View divider = new View(this);
+        divider.setBackgroundColor(color);
+        parent.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+    }
+
     private GradientDrawable background(int color, int radius) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(color);
         shape.setCornerRadius(dp(radius));
         return shape;
+    }
+
+    private RippleDrawable ripple(int color, int radius) {
+        return new RippleDrawable(ColorStateList.valueOf(0x25000000), background(color, radius), null);
     }
 
     Button action(String title, boolean primary, Runnable click) {
@@ -663,10 +732,10 @@ public final class FinanceActivity extends Activity {
         button.setTextColor(primary ? WHITE : EMERALD);
         button.setTextSize(14);
         button.setMinHeight(dp(48));
+        button.setMinWidth(dp(46));
         button.setMinimumWidth(dp(46));
         button.setPadding(dp(12), dp(6), dp(12), dp(6));
-        button.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x25000000),
-                background(primary ? EMERALD : PALE, 13), null));
+        button.setBackground(ripple(primary ? EMERALD : PALE, 14));
         button.setOnClickListener(v -> click.run());
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
         params.setMargins(dp(2), dp(4), dp(2), dp(4));

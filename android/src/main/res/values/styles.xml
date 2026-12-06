@@ -1,10 +1,10 @@
 <resources>
     <style name="Theme.Finance" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#087452</item>
-        <item name="android:windowBackground">#F3F7F5</item>
+        <item name="android:colorAccent">#126B53</item>
+        <item name="android:windowBackground">#F5F6F2</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">#F3F7F5</item>
+        <item name="android:statusBarColor">#F5F6F2</item>
         <item name="android:navigationBarColor">#142823</item>
     </style>
     <string name="app_name">Деньги под Контролем</string>
