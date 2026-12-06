@@ -99,3 +99,7 @@ tools/pepk_out.zip
 # macOS Terminal history
 .history
 node_modules
+
+# Android distribution uses the checked-in Gradle wrapper.
+!gradle/wrapper/gradle-wrapper.jar
+!gradle/wrapper/gradle-wrapper.properties

@@ -1,4 +1,4 @@
-name: F-Droid Build
+name: Android Build
 
 on:
   push:
@@ -24,17 +24,14 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
-      - name: Set FDROID_BUILD environment variable
-        run: echo "FDROID_BUILD=1" >> $GITHUB_ENV
-
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build with Gradle
-        run: ./gradlew :app:assembleFdroidRelease
+      - name: Verify the Android app
+        run: ./gradlew :android:lintDebug :android:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: app-fdroid-release
-          path: app/build/outputs/apk/fdroid/release/*.apk
+          name: financeanalyzer-debug
+          path: android/build/outputs/apk/debug/*.apk
