@@ -12,8 +12,8 @@ android {
         applicationId = "com.davidbugayov.financeanalyzer"
         minSdk = 26
         targetSdk = 36
-        versionCode = 62
-        versionName = "2.36.rs"
+        versionCode = 63
+        versionName = "2.37.rs"
     }
 
     val releaseStore = providers.environmentVariable("FINANCE_ANDROID_KEYSTORE")
