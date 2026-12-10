@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   X,
   Upload,
@@ -12,7 +12,6 @@ import {
 import { useFinance } from '../context/FinanceContext';
 import { exportTransactionsToCSV, parseBankStatement } from '../utils/csvParser';
 import { formatCurrency } from '../utils/financeCalculations';
-import { Transaction } from '../types';
 
 interface ImportExportModalProps {
   isOpen: boolean;
@@ -34,8 +33,11 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({ isOpen, on
   const [bankType, setBankType] = useState<'tinkoff' | 'sberbank' | 'alfabank' | 'generic'>('tinkoff');
   const [targetWalletId, setTargetWalletId] = useState(wallets[0]?.id || '');
   const [csvContent, setCsvContent] = useState('');
-  const [parsedTxs, setParsedTxs] = useState<Transaction[]>([]);
-  const [parseErrors, setParseErrors] = useState<string[]>([]);
+  const selectedWalletId = wallets.some((wallet) => wallet.id === targetWalletId) ? targetWalletId : wallets[0]?.id ?? '';
+  const { transactions: parsedTxs, errors: parseErrors } = useMemo(() => {
+    if (!isOpen || !csvContent.trim()) return { transactions: [], errors: [] };
+    return parseBankStatement(csvContent, bankType, selectedWalletId);
+  }, [isOpen, csvContent, bankType, selectedWalletId]);
   const [successMessage, setSuccessMessage] = useState('');
 
   if (!isOpen) return null;
@@ -48,20 +50,14 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({ isOpen, on
     reader.onload = (event) => {
       const text = event.target?.result as string;
       setCsvContent(text);
-      previewParse(text);
     };
     reader.readAsText(file);
   };
 
-  const previewParse = (content: string) => {
-    const { transactions: parsed, errors } = parseBankStatement(content, bankType, targetWalletId);
-    setParsedTxs(parsed);
-    setParseErrors(errors);
-  };
-
   const handleConfirmImport = () => {
-    if (parsedTxs.length === 0) return;
+    if (!selectedWalletId || parsedTxs.length === 0 || parseErrors.length > 0) return;
     importTransactions(parsedTxs);
+    setCsvContent('');
     setSuccessMessage(`Успешно импортировано ${parsedTxs.length} транзакций!`);
     setTimeout(() => {
       onClose();
@@ -172,10 +168,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({ isOpen, on
                   </label>
                   <select
                     value={bankType}
-                    onChange={(e) => {
-                      setBankType(e.target.value as any);
-                      if (csvContent) previewParse(csvContent);
-                    }}
+                    onChange={(e) => setBankType(e.target.value as typeof bankType)}
                     className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                   >
                     <option value="tinkoff">Тинькофф (Т-Банк)</option>
@@ -190,7 +183,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({ isOpen, on
                     Зачислить на счет
                   </label>
                   <select
-                    value={targetWalletId}
+                    value={selectedWalletId}
                     onChange={(e) => setTargetWalletId(e.target.value)}
                     className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl truncate"
                   >
@@ -238,14 +231,17 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({ isOpen, on
                 <textarea
                   rows={3}
                   value={csvContent}
-                  onChange={(e) => {
-                    setCsvContent(e.target.value);
-                    previewParse(e.target.value);
-                  }}
+                  onChange={(e) => setCsvContent(e.target.value)}
                   placeholder="Вставьте строки CSV сюда..."
                   className="w-full text-[11px] font-mono p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none"
                 />
               </div>
+
+              {parseErrors.length > 0 && (
+                <ul role="alert" className="space-y-1 rounded-xl bg-red-50 p-3 text-xs text-red-800">
+                  {parseErrors.map((error) => <li key={error}>{error}</li>)}
+                </ul>
+              )}
 
               {/* Parse Preview */}
               {parsedTxs.length > 0 && (
@@ -254,6 +250,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({ isOpen, on
                     <span>Найдено транзакций для импорта: {parsedTxs.length}</span>
                     <button
                       onClick={handleConfirmImport}
+                      disabled={!selectedWalletId || parseErrors.length > 0}
                       className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-xs"
                     >
                       Импортировать все
@@ -326,10 +323,11 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({ isOpen, on
               <div className="pt-2 border-t border-slate-100">
                 <h4 className="text-xs font-bold text-slate-700 mb-2">Демонстрационные данные</h4>
                 <p className="text-[11px] text-slate-500 mb-3">
-                  Вы можете восстановить пример данных с готовыми категориями, счетами и графиками:
+                  Пример заменит текущие операции, счета, категории, бюджеты и достижения.
                 </p>
                 <button
                   onClick={() => {
+                    if (!window.confirm('Заменить текущие данные демонстрационными? Сохраните резервную копию перед заменой.')) return;
                     loadDemoData();
                     setSuccessMessage('Демо-данные успешно загружены!');
                   }}

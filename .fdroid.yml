@@ -4,14 +4,9 @@ builds:
   - versionName: 'any'
     versionCode: 'any'
     commit: 'any'
-    subdir: 'app'
+    subdir: 'android'
     sudo:
       - apt-get update
       - apt-get install -y openjdk-17-jdk
-    init: |
-      export FDROID_BUILD=1
     gradle:
-      - fdroidRelease
-    output: 'app/build/outputs/apk/fdroid/release/*.apk'
-    srclibs:
-      - kotlinc@v1.9.10
+      - 'yes'

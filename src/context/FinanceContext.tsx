@@ -77,6 +77,19 @@ interface FinanceContextType {
 
 const FinanceContext = createContext<FinanceContextType | undefined>(undefined);
 
+function affectsWalletBalance(transaction: Transaction): boolean {
+  // CSV imports saved before balance tracking only contributed to history.
+  return transaction.affectsWalletBalance ?? !transaction.id.startsWith('imp_');
+}
+
+function walletDelta(walletId: string, transaction: Transaction): number {
+  if (!affectsWalletBalance(transaction)) return 0;
+  let delta = 0;
+  if (walletId === transaction.walletId) delta = transaction.type === 'income' ? transaction.amount : -transaction.amount;
+  if (transaction.type === 'transfer' && walletId === transaction.targetWalletId) delta += transaction.amount;
+  return delta;
+}
+
 export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // 1. Hydrate state from localStorage or default
   const [transactions, setTransactions] = useState<Transaction[]>(() => {
@@ -408,34 +421,15 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const oldTx = transactions.find((t) => t.id === updatedTx.id);
     if (!oldTx) return;
 
-    const txToSave = { ...updatedTx };
+    const txToSave = { ...updatedTx, affectsWalletBalance: affectsWalletBalance(oldTx) };
     if (txToSave.isRecurring && txToSave.recurrenceInterval && !txToSave.recurrenceNextDate) {
       txToSave.recurrenceNextDate = calculateNextRecurrenceDate(txToSave.date, txToSave.recurrenceInterval);
     }
 
-    // Revert old effect on wallets, apply new
-    setWallets((prevWallets) => {
-      return prevWallets.map((w) => {
-        let bal = w.balance;
-        // Revert old
-        if (oldTx.type === 'expense' && w.id === oldTx.walletId) bal += oldTx.amount;
-        if (oldTx.type === 'income' && w.id === oldTx.walletId) bal -= oldTx.amount;
-        if (oldTx.type === 'transfer') {
-          if (w.id === oldTx.walletId) bal += oldTx.amount;
-          if (w.id === oldTx.targetWalletId) bal -= oldTx.amount;
-        }
-
-        // Apply new
-        if (txToSave.type === 'expense' && w.id === txToSave.walletId) bal -= txToSave.amount;
-        if (txToSave.type === 'income' && w.id === txToSave.walletId) bal += txToSave.amount;
-        if (txToSave.type === 'transfer') {
-          if (w.id === txToSave.walletId) bal -= txToSave.amount;
-          if (w.id === txToSave.targetWalletId) bal += txToSave.amount;
-        }
-
-        return { ...w, balance: bal };
-      });
-    });
+    setWallets((prev) => prev.map((wallet) => {
+      const delta = walletDelta(wallet.id, txToSave) - walletDelta(wallet.id, oldTx);
+      return delta === 0 ? wallet : { ...wallet, balance: wallet.balance + delta };
+    }));
 
     const updatedList = transactions.map((t) => (t.id === txToSave.id ? txToSave : t));
     setTransactions(updatedList);
@@ -446,19 +440,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const oldTx = transactions.find((t) => t.id === id);
     if (!oldTx) return;
 
-    // Revert wallet balance
-    setWallets((prevWallets) => {
-      return prevWallets.map((w) => {
-        let bal = w.balance;
-        if (oldTx.type === 'expense' && w.id === oldTx.walletId) bal += oldTx.amount;
-        if (oldTx.type === 'income' && w.id === oldTx.walletId) bal -= oldTx.amount;
-        if (oldTx.type === 'transfer') {
-          if (w.id === oldTx.walletId) bal += oldTx.amount;
-          if (w.id === oldTx.targetWalletId) bal -= oldTx.amount;
-        }
-        return { ...w, balance: bal };
-      });
-    });
+    setWallets((prev) => prev.map((wallet) => {
+      const delta = walletDelta(wallet.id, oldTx);
+      return delta === 0 ? wallet : { ...wallet, balance: wallet.balance - delta };
+    }));
 
     setTransactions((prev) => prev.filter((t) => t.id !== id));
   };
@@ -539,7 +524,12 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const importTransactions = (newTxs: Transaction[]) => {
     if (newTxs.length === 0) return;
-    setTransactions((prev) => [...newTxs, ...prev]);
+    const imported = newTxs.map((transaction) => ({ ...transaction, affectsWalletBalance: true }));
+    setWallets((prev) => prev.map((wallet) => {
+      const delta = imported.reduce((total, transaction) => total + walletDelta(wallet.id, transaction), 0);
+      return delta === 0 ? wallet : { ...wallet, balance: wallet.balance + delta };
+    }));
+    setTransactions((prev) => [...imported, ...prev]);
     triggerAchievementUnlock('bank_importer');
   };
 

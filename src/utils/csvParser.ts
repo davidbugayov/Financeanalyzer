@@ -1,4 +1,4 @@
-import { Transaction, TransactionType } from '../types';
+import { Transaction } from '../types';
 
 export function exportTransactionsToCSV(transactions: Transaction[]): string {
   const headers = ['ID', 'Дата', 'Тип', 'Сумма', 'Категория', 'Подкатегория', 'Кошелек', 'Заметка'];
@@ -16,38 +16,59 @@ export function exportTransactionsToCSV(transactions: Transaction[]): string {
   return [headers.join(';'), ...rows.map((r) => r.join(';'))].join('\n');
 }
 
+function readCsvRows(content: string, delimiter: string): { rows: string[][]; unclosedQuote: boolean } {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let quoted = false;
+  for (let index = 0; index < content.length; index++) {
+    const char = content[index];
+    if (quoted) {
+      if (char === '"' && content[index + 1] === '"') {
+        field += '"';
+        index++;
+      } else if (char === '"') {
+        quoted = false;
+      } else {
+        field += char;
+      }
+    } else if (char === '"' && field.trim() === '') {
+      quoted = true;
+      field = '';
+    } else if (char === delimiter || char === '\n' || char === '\r') {
+      row.push(field);
+      field = '';
+      if (char !== delimiter) {
+        if (char === '\r' && content[index + 1] === '\n') index++;
+        rows.push(row);
+        row = [];
+      }
+    } else {
+      field += char;
+    }
+  }
+  if (!quoted && (row.length || field)) rows.push([...row, field]);
+  return { rows, unclosedQuote: quoted };
+}
+
 export function parseBankStatement(
   content: string,
   bank: 'tinkoff' | 'sberbank' | 'alfabank' | 'generic',
   defaultWalletId: string
 ): { transactions: Transaction[]; errors: string[] } {
-  const lines = content.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
+  const firstLine = content.trimStart().split(/\r?\n/, 1)[0];
+  const delimiter = firstLine.includes(';') ? ';' : firstLine.includes('\t') ? '\t' : ',';
+  const { rows, unclosedQuote } = readCsvRows(content.replace(/^\uFEFF/, ''), delimiter);
+  const records = rows.filter((row) => row.some((field) => field.trim() !== ''));
   const result: Transaction[] = [];
-  const errors: string[] = [];
-
-  if (lines.length < 2) {
-    return { transactions: [], errors: ['Файл пуст или содержит только заголовок'] };
+  const errors: string[] = unclosedQuote ? ['В CSV не закрыта кавычка'] : [];
+  if (records.length < 2) {
+    return { transactions: [], errors: errors.length ? errors : ['Файл пуст или содержит только заголовок'] };
   }
 
-  // Detect delimiter: semicolon or comma or tab
-  const header = lines[0];
-  const delimiter = header.includes(';') ? ';' : header.includes('\t') ? '\t' : ',';
-
-  // Helper to strip quotes
-  const clean = (val: string) => (val || '').replace(/^["']|["']$/g, '').trim();
-
-  // Iterate over data rows
-  for (let i = 1; i < lines.length; i++) {
-    const rawLine = lines[i];
-    if (!rawLine) continue;
-
-    // Simple CSV splitter handling quotes
-    const regex = new RegExp(`(?:${delimiter}|^)(?:"([^"]*)"|([^"${delimiter}]*))`, 'g');
-    const cols: string[] = [];
-    let match;
-    while ((match = regex.exec(rawLine)) !== null) {
-      cols.push(match[1] !== undefined ? match[1] : match[2]);
-    }
+  const clean = (value: string | undefined) => (value ?? '').trim();
+  for (let i = 1; i < records.length; i++) {
+    const cols = records[i];
 
     if (cols.length < 3) continue;
 
@@ -111,7 +132,7 @@ export function parseBankStatement(
         note = clean(cols[4]) || '';
       }
 
-      if (amount > 0) {
+      if (Number.isFinite(amount) && amount > 0) {
         result.push({
           id: `imp_${Date.now()}_${i}`,
           amount,

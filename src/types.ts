@@ -41,6 +41,7 @@ export interface Transaction {
   walletId: string;
   targetWalletId?: string; // For transfers
   note?: string;
+  affectsWalletBalance?: boolean;
   // Foreign currency / travel expense fields
   isForeignCurrency?: boolean;
   originalAmount?: number;

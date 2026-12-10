@@ -1,0 +1,17 @@
+<resources>
+    <color name="finance_ink">#17363D</color>
+    <color name="finance_muted">#48646B</color>
+    <color name="finance_action">#00616D</color>
+    <color name="finance_selection">#CDEFF3</color>
+    <color name="finance_background">#EDF8FA</color>
+    <color name="finance_surface">#FFFFFF</color>
+    <color name="finance_income">#176447</color>
+    <color name="finance_expense">#9D3544</color>
+    <color name="finance_outline">#C9E1E5</color>
+    <color name="finance_brand">#37C3D4</color>
+    <color name="finance_brand_light">#A5E4E9</color>
+    <color name="finance_gold">#F3DE9D</color>
+    <color name="finance_brand_divider">#30858F</color>
+    <color name="finance_income_container">#DDF3E4</color>
+    <color name="finance_expense_container">#FBE5E8</color>
+</resources>
